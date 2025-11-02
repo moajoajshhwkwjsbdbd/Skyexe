@@ -1,0 +1,178 @@
+local player = game.Players.LocalPlayer
+
+-- ScreenGui
+local gui = Instance.new("ScreenGui")
+gui.Name = "ExecutePanel"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.Parent = player:WaitForChild("PlayerGui")
+
+-- Main Frame
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 600, 0, 400)
+frame.Position = UDim2.new(0.5, -300, 0.5, -200)
+frame.AnchorPoint = Vector2.new(0.5, 0.5)
+frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+frame.Parent = gui
+
+-- Mobile / Touch dragging
+local dragging, dragInput, dragStart, startPos
+local function updateDrag(input)
+	local delta = input.Position - dragStart
+	frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X,
+		startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+end
+frame.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = frame.Position
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+				dragInput = nil
+			end
+		end)
+	end
+end)
+frame.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput = input
+	end
+end)
+game:GetService("UserInputService").InputChanged:Connect(function(input)
+	if input == dragInput and dragging then
+		updateDrag(input)
+	end
+end)
+
+-- Title bar
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 40)
+title.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Text = "Execute Panel"
+title.Font = Enum.Font.SourceSansBold
+title.TextSize = 20
+title.Parent = frame
+
+-- TextBox for code
+local box = Instance.new("TextBox")
+box.Size = UDim2.new(1, -20, 0.5, -25)
+box.Position = UDim2.new(0, 10, 0, 50)
+box.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+box.TextColor3 = Color3.fromRGB(255, 255, 255)
+box.Font = Enum.Font.Code
+box.TextSize = 14
+box.Text = "-- Paste your Lua code here"
+box.TextXAlignment = Enum.TextXAlignment.Left
+box.TextYAlignment = Enum.TextYAlignment.Top
+box.MultiLine = true
+box.ClearTextOnFocus = false
+box.Parent = frame
+
+-- Output frame (scrollable)
+local outputFrame = Instance.new("ScrollingFrame")
+outputFrame.Size = UDim2.new(1, -20, 0.45, -60)
+outputFrame.Position = UDim2.new(0, 10, 0.5, 25)
+outputFrame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+outputFrame.BorderSizePixel = 0
+outputFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+outputFrame.ScrollBarThickness = 6
+outputFrame.Parent = frame
+
+local outputLabel = Instance.new("TextLabel")
+outputLabel.Size = UDim2.new(1, 0, 0, 0)
+outputLabel.Position = UDim2.new(0, 0, 0, 0)
+outputLabel.BackgroundTransparency = 1
+outputLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+outputLabel.Font = Enum.Font.Code
+outputLabel.TextSize = 14
+outputLabel.TextXAlignment = Enum.TextXAlignment.Left
+outputLabel.TextYAlignment = Enum.TextYAlignment.Top
+outputLabel.Text = ""
+outputLabel.Parent = outputFrame
+
+-- Buttons
+local exeBtn = Instance.new("TextButton")
+exeBtn.Size = UDim2.new(0.48, -5, 0, 40)
+exeBtn.Position = UDim2.new(0, 10, 1, -45)
+exeBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+exeBtn.Text = "EXE"
+exeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+exeBtn.Font = Enum.Font.SourceSansBold
+exeBtn.TextSize = 18
+exeBtn.Parent = frame
+
+local clearBtn = Instance.new("TextButton")
+clearBtn.Size = UDim2.new(0.48, -5, 0, 40)
+clearBtn.Position = UDim2.new(0.52, 0, 1, -45)
+clearBtn.BackgroundColor3 = Color3.fromRGB(255, 70, 70)
+clearBtn.Text = "CLEAR"
+clearBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+clearBtn.Font = Enum.Font.SourceSansBold
+clearBtn.TextSize = 18
+clearBtn.Parent = frame
+
+-- Function to append output
+local function appendOutput(text)
+	outputLabel.Text = outputLabel.Text .. text .. "\n"
+	outputLabel.Size = UDim2.new(1, 0, 0, outputLabel.TextBounds.Y)
+	outputFrame.CanvasSize = UDim2.new(0, 0, 0, outputLabel.TextBounds.Y)
+	outputFrame.CanvasPosition = Vector2.new(0, outputLabel.TextBounds.Y) -- auto-scroll
+end
+
+-- Loader
+local loader = loadstring or load
+
+-- Execute button
+exeBtn.MouseButton1Click:Connect(function()
+	local code = box.Text
+	if code == "" then
+		appendOutput("⚠️ No code to execute.")
+		return
+	end
+
+	if not loader then
+		appendOutput("❌ loadstring() is not supported here.")
+		return
+	end
+
+	local fn, err = loader(code)
+	if not fn then
+		appendOutput("❌ Load error: " .. tostring(err))
+		return
+	end
+
+	-- Capture print
+	local oldPrint = print
+	print = function(...)
+		local args = {...}
+		local str = ""
+		for i, v in ipairs(args) do
+			str = str .. tostring(v) .. "\t"
+		end
+		appendOutput(str)
+	end
+
+	local ok, res = pcall(fn)
+	print = oldPrint
+
+	if ok then
+		appendOutput("✅ Code executed successfully.")
+	else
+		appendOutput("❌ Runtime error: " .. tostring(res))
+	end
+end)
+
+-- Clear button
+clearBtn.MouseButton1Click:Connect(function()
+	box.Text = ""
+	outputLabel.Text = ""
+	outputLabel.Size = UDim2.new(1, 0, 0, 0)
+	outputFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+end)
